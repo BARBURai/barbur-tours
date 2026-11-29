@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="משימות">
+<title>משימות</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* Fonts come from the travel app's vendor folder: same origin, so the service worker can
+   keep them for offline, and no CDN to depend on. */
+@font-face { font-family: 'Rubik'; font-weight: 400; font-display: swap;
+  src: url('../vendor/fonts/rubik-hebrew-400-normal.woff2') format('woff2');
+  unicode-range: U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F; }
+@font-face { font-family: 'Rubik'; font-weight: 400; font-display: swap;
+  src: url('../vendor/fonts/rubik-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2212; }
+@font-face { font-family: 'Rubik'; font-weight: 600; font-display: swap;
+  src: url('../vendor/fonts/rubik-hebrew-600-normal.woff2') format('woff2');
+  unicode-range: U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F; }
+@font-face { font-family: 'Rubik'; font-weight: 600; font-display: swap;
+  src: url('../vendor/fonts/rubik-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2212; }
+@font-face { font-family: 'Rubik'; font-weight: 700; font-display: swap;
+  src: url('../vendor/fonts/rubik-hebrew-700-normal.woff2') format('woff2');
+  unicode-range: U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F; }
+@font-face { font-family: 'Rubik'; font-weight: 700; font-display: swap;
+  src: url('../vendor/fonts/rubik-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2212; }
+
+:root {
+  --bg: #0f1117; --surface: #1a1d27; --surface-2: #22263a;
+  --accent: #f97316; --accent-2: #fb923c;
+  --text: #f1f5f9; --text-dim: #94a3b8; --text-faint: #5b6a82;
+  --border: #2d3148; --red: #ef4444; --green: #22c55e; --blue: #60a5fa;
+  --radius: 14px; --radius-sm: 10px; --shadow: 0 2px 10px rgba(0,0,0,.25);
+}
+:root[data-theme="light"] {
+  --bg: #f4f6fb; --surface: #ffffff; --surface-2: #eef1f7;
+  --accent: #ea580c; --accent-2: #c2410c;
+  --text: #0f172a; --text-dim: #52627a; --text-faint: #94a3b8;
+  --border: #dde3ee; --shadow: 0 2px 10px rgba(15,23,42,.08);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font-family: 'Rubik', system-ui, sans-serif; font-size: 17px; line-height: 1.45;
+  min-height: 100vh; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+.ltr { direction: ltr; unicode-bidi: isolate; }
+
+/* ---------- header ---------- */
+.top { position: sticky; top: 0; z-index: 5; background: var(--bg);
+  padding: calc(10px + env(safe-area-inset-top)) 16px 8px; border-bottom: 1px solid var(--border); }
+.top-row { display: flex; align-items: center; gap: 8px; }
+.top h1 { font-size: 24px; font-weight: 700; margin: 0; flex: 1; }
+.icon-btn { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface); display: grid; place-items: center; font-size: 19px; }
+.icon-btn.spin { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(-360deg); } }
+.status { font-size: 13.5px; color: var(--text-dim); margin-top: 2px; display: flex; gap: 6px; align-items: center; }
+.status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
+.status.pending .dot { background: var(--accent); }
+.status.off .dot { background: var(--red); }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0 2px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; border: 1px solid var(--border); background: var(--surface); color: var(--text-dim);
+  border-radius: 999px; padding: 6px 13px; font-size: 15px; white-space: nowrap; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.chip .n { opacity: .75; font-size: 13px; margin-inline-start: 4px; }
+
+/* ---------- list ---------- */
+main { padding: 6px 16px 0; }
+.group-h { font-size: 14px; font-weight: 700; color: var(--text-faint); margin: 18px 4px 8px;
+  display: flex; justify-content: space-between; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.task { display: flex; align-items: flex-start; gap: 12px; padding: 13px 14px; border-bottom: 1px solid var(--border);
+  transition: opacity .3s, background .2s; }
+.task:last-child { border-bottom: 0; }
+.task:active { background: var(--surface-2); }
+.check { flex: none; width: 28px; height: 28px; margin-top: 1px; border-radius: 50%; border: 2px solid var(--text-faint);
+  background: none; display: grid; place-items: center; font-size: 15px; color: transparent; padding: 0; }
+.check:hover { border-color: var(--green); }
+.task.done .check { background: var(--green); border-color: var(--green); color: #fff; }
+.task.done .t-title { text-decoration: line-through; color: var(--text-dim); }
+.task.leaving { opacity: .25; }
+.t-body { flex: 1; min-width: 0; }
+.t-title { font-weight: 600; font-size: 17px; word-wrap: break-word; }
+.t-details { font-size: 14.5px; color: var(--text-dim); margin-top: 3px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.t-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.badge { font-size: 12.5px; border-radius: 6px; padding: 1px 7px; background: var(--surface-2); color: var(--text-dim); }
+.badge.prio { background: rgba(249,115,22,.16); color: var(--accent-2); font-weight: 600; }
+.badge.wait { background: rgba(96,165,250,.14); color: var(--blue); }
+.empty { text-align: center; color: var(--text-dim); padding: 46px 20px; }
+.empty b { display: block; font-size: 40px; margin-bottom: 8px; }
+.done-fold { margin-top: 20px; }
+.done-fold summary { list-style: none; cursor: pointer; font-size: 15px; color: var(--text-dim); padding: 10px 4px; }
+.done-fold summary::-webkit-details-marker { display: none; }
+.done-fold:not([open]) > *:not(summary) { display: none !important; }
+
+/* ---------- quick add ---------- */
+.add { position: fixed; inset-inline: 0; bottom: 0; z-index: 6; background: var(--bg); border-top: 1px solid var(--border);
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; gap: 8px; align-items: center; }
+.add input { flex: 1; min-width: 0; height: 48px; border-radius: 24px; border: 1px solid var(--border);
+  background: var(--surface); padding: 0 16px; font-size: 17px; outline: none; }
+.add input:focus { border-color: var(--accent); }
+.add .area-pick { flex: none; max-width: 34%; height: 48px; border-radius: 24px; border: 1px solid var(--border);
+  background: var(--surface-2); padding: 0 12px; font-size: 14px; color: var(--text-dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.send { flex: none; width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 22px; }
+.send:disabled { opacity: .4; }
+
+/* ---------- sheet (editor / settings) ---------- */
+.veil { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 20; display: flex; align-items: flex-end; }
+.sheet { width: 100%; max-height: 92vh; overflow-y: auto; background: var(--surface); border-radius: 20px 20px 0 0;
+  padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); box-shadow: var(--shadow); }
+.sheet h2 { font-size: 20px; margin: 0 0 12px; }
+.field { display: block; margin-bottom: 12px; }
+.field span { display: block; font-size: 13.5px; color: var(--text-dim); margin-bottom: 4px; }
+.field input, .field textarea, .field select { width: 100%; min-width: 0; border: 1px solid var(--border); background: var(--bg);
+  border-radius: var(--radius-sm); padding: 11px 12px; font-size: 16.5px; outline: none; }
+.field textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
+.field input:focus, .field textarea:focus { border-color: var(--accent); }
+.row-btns { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.btn { flex: 1; min-height: 46px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2);
+  font-size: 16px; font-weight: 600; padding: 0 12px; }
+.btn { color: var(--text); }
+a.btn { display: grid; place-items: center; text-decoration: none; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { color: var(--red); }
+.links { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 12px; }
+.links a { font-size: 14.5px; color: var(--blue); text-decoration: none; background: var(--surface-2);
+  border-radius: 8px; padding: 5px 10px; }
+.steps { padding: 0; margin: 0 0 14px; list-style: none; counter-reset: s; }
+.steps li { counter-increment: s; position: relative; padding: 0 38px 12px 0; font-size: 15.5px; color: var(--text-dim); }
+.steps li::before { content: counter(s); position: absolute; right: 0; top: 0; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--surface-2); color: var(--accent-2); font-weight: 700; display: grid; place-items: center; font-size: 14px; }
+.steps b { color: var(--text); }
+.note { font-size: 14px; color: var(--text-dim); background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 12px; }
+.note.err { color: var(--red); }
+
+.toast { position: fixed; inset-inline: 16px; bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 30;
+  background: var(--text); color: var(--bg); border-radius: 12px; padding: 12px 14px; font-size: 15px;
+  display: flex; gap: 12px; align-items: center; box-shadow: var(--shadow); }
+.toast span { flex: 1; }
+.toast button { border: 0; background: none; color: var(--accent); font-weight: 700; font-size: 15px; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-row">
+    <h1>משימות</h1>
+    <button class="icon-btn" id="syncBtn" onclick="syncNow(true)" aria-label="סנכרן עכשיו">↻</button>
+    <button class="icon-btn" onclick="openSettings()" aria-label="הגדרות">⚙︎</button>
+  </div>
+  <div class="status" id="status"><span class="dot"></span><span id="statusText">טוען…</span></div>
+  <div class="chips" id="chips"></div>
+</header>
+
+<main id="list"></main>
+
+<form class="add" id="addForm" onsubmit="return addTask(event)">
+  <button type="button" class="area-pick" id="areaPick" onclick="cycleArea()"></button>
+  <input id="addInput" placeholder="משימה חדשה…" autocomplete="off" enterkeyhint="send" oninput="addBtn.disabled=!this.value.trim()">
+  <button class="send" id="addBtn" type="submit" disabled aria-label="הוסף">↑</button>
+</form>
+
+<div id="modal"></div>
+<div id="toastBox"></div>
+
+<script>
+// ---------- What this is ----------
+// A phone-first view of one Google Sheet. The sheet is the only source of truth: Instinct
+// writes to it, Ron edits it, and this app writes to it through a small Apps Script that
+// lives in the sheet (apps-script.txt). Nothing here is a second copy of the tasks that
+// could drift - the local copy exists only so the list opens with no signal, and every
+// change made here is a queued edit to one row, not a snapshot of the list.
+
+const COL = {
+  id: 'id', title: 'כותרת', details: 'פרטים', area: 'אזור', prio: 'עדיפות',
+  done: 'בוצע', doneAt: 'תאריך סימון', archived: 'בארכיון', rank: 'דירוג (אוטומטי)'
+};
+// Instinct files finished tasks under this area; it is a destination, not a list to work.
+const ARCHIVE_AREA = 'ארכיון';
+
+const LS = {
+  cfg: 'tasks.cfg', rows: 'tasks.rows', at: 'tasks.syncedAt', outbox: 'tasks.outbox',
+  filter: 'tasks.filter', area: 'tasks.addArea', sheetUrl: 'tasks.sheetUrl'
+};
+// Storage can throw (private mode, blocked site data). Losing the cache is survivable;
+// throwing out of render is not.
+function lsGet(k, fallback) { try { const v = localStorage.getItem(k); return v == null ? fallback : JSON.parse(v); } catch (e) { return fallback; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+const S = {
+  cfg: lsGet(LS.cfg, null),            // { url, token }
+  rows: lsGet(LS.rows, []),            // last rows the sheet returned
+  syncedAt: lsGet(LS.at, null),
+  outbox: lsGet(LS.outbox, []),        // ops not yet confirmed by the sheet
+  filter: lsGet(LS.filter, 'all'),
+  addArea: lsGet(LS.area, ''),
+  sheetUrl: lsGet(LS.sheetUrl, ''),
+  syncing: false, online: navigator.onLine, lastError: ''
+};
+
+// ---------- Helpers ----------
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function isTrue(v) { return v === true || String(v).toUpperCase() === 'TRUE'; }
+function todayStr() {
+  const d = new Date();
+  return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear();
+}
+function newId() { return 't-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function ago(iso) {
+  if (!iso) return '';
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 1) return 'עכשיו';
+  if (m < 60) return 'לפני ' + m + ' דק׳';
+  const h = Math.round(m / 60);
+  if (h < 24) return 'לפני ' + h + ' שע׳';
+  return new Date(iso).toLocaleDateString('he-IL');
+}
+// Customer rows carry phone numbers and emails; one tap to call or write is most of
+// what "convenient" means on a phone. Shown isolated (.ltr) so RTL cannot flip digits.
+function contactsOf(text) {
+  const links = [];
+  const s = String(text || '');
+  (s.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) || []).forEach(e => links.push({ href: 'mailto:' + e, label: '✉️ ' + e }));
+  (s.match(/\+?\d[\d-]{7,}\d/g) || []).forEach(p => {
+    const n = p.replace(/-/g, '');
+    links.push({ href: 'tel:' + n, label: '📞 ' + p });
+    // Israeli mobiles only: WhatsApp on a landline is a dead button.
+    if (/^05\d{8}$/.test(n)) links.push({ href: 'https://wa.me/972' + n.slice(1), label: '💬 וואטסאפ' });
+  });
+  return links;
+}
+
+// ---------- The view of the data ----------
+// What the screen shows = the sheet's rows with the not-yet-sent edits laid on top.
+// That is what makes a tap feel instant offline without ever forking the data.
+function viewRows() {
+  const rows = S.rows.map(r => Object.assign({}, r));
+  const byId = Object.fromEntries(rows.map(r => [r[COL.id], r]));
+  S.outbox.forEach(op => {
+    if (op.op === 'add' && !byId[op.id]) {
+      const r = Object.assign({ [COL.id]: op.id, _pending: true }, op.set);
+      rows.push(r); byId[op.id] = r;
+    } else if (byId[op.id]) {
+      Object.assign(byId[op.id], op.set, { _pending: true });
+    }
+  });
+  return rows;
+}
+function isClosed(r) { return isTrue(r[COL.done]) || isTrue(r[COL.archived]) || r[COL.area] === ARCHIVE_AREA; }
+function areasOf(rows) {
+  const seen = [];
+  rows.forEach(r => { const a = r[COL.area] || 'ללא אזור'; if (a !== ARCHIVE_AREA && !seen.includes(a)) seen.push(a); });
+  return seen;
+}
+function rankOf(r) { const n = parseFloat(r[COL.rank]); return isNaN(n) ? 999 : n; }
+
+// ---------- Render ----------
+function render() {
+  const rows = viewRows();
+  const open = rows.filter(r => !isClosed(r));
+  const closed = rows.filter(isClosed);
+  const areas = areasOf(rows);
+  if (S.filter !== 'all' && !areas.includes(S.filter)) S.filter = 'all';
+
+  const counts = {};
+  open.forEach(r => { const a = r[COL.area] || 'ללא אזור'; counts[a] = (counts[a] || 0) + 1; });
+  document.getElementById('chips').innerHTML =
+    chip('all', 'הכל', open.length) + areas.map(a => chip(a, a, counts[a] || 0)).join('');
+
+  const shown = open.filter(r => S.filter === 'all' || (r[COL.area] || 'ללא אזור') === S.filter);
+  let html = '';
+  if (!S.cfg) {
+    html = '<div class="empty"><b>🔗</b>עוד לא מחובר לגיליון.<br><br>' +
+      '<button class="btn primary" onclick="openSettings()">לחבר עכשיו</button></div>';
+  } else if (!rows.length && S.syncing) {
+    html = '<div class="empty"><b>⏳</b>מושך את המשימות מהגיליון…</div>';
+  } else if (!shown.length) {
+    html = '<div class="empty"><b>✓</b>' + (open.length ? 'אין כאן משימות פתוחות.' : 'אין משימות פתוחות. יום טוב.') + '</div>';
+  } else {
+    const groups = S.filter === 'all' ? areas : [S.filter];
+    groups.forEach(a => {
+      const items = shown.filter(r => (r[COL.area] || 'ללא אזור') === a)
+        .sort((x, y) => rankOf(x) - rankOf(y));   // stable: ties keep the sheet's order
+      if (!items.length) return;
+      html += '<div class="group-h"><span>' + esc(a) + '</span><span>' + items.length + '</span></div>' +
+        '<div class="card">' + items.map(taskHtml).join('') + '</div>';
+    });
+  }
+  if (closed.length && S.cfg) {
+    const recent = closed.slice().reverse().slice(0, 40);
+    html += '<details class="done-fold"><summary>✓ בוצעו (' + closed.length + ') ▾</summary>' +
+      '<div class="card">' + recent.map(taskHtml).join('') + '</div></details>';
+  }
+  document.getElementById('list').innerHTML = html;
+  renderStatus();
+  renderAreaPick(areas);
+}
+function chip(key, label, n) {
+  return '<button class="chip' + (S.filter === key ? ' on' : '') + '" onclick="setFilter(' + esc(JSON.stringify(key)) + ')">' +
+    esc(label) + '<span class="n">' + n + '</span></button>';
+}
+function taskHtml(r) {
+  const id = r[COL.id];
+  const closed = isClosed(r);
+  const meta = [];
+  if (r[COL.prio]) meta.push('<span class="badge prio">' + esc(r[COL.prio]) + '</span>');
+  if (closed && r[COL.doneAt]) meta.push('<span class="badge">' + esc(r[COL.doneAt]) + '</span>');
+  if (r._pending) meta.push('<span class="badge wait">ממתין לסנכרון</span>');
+  return '<div class="task' + (closed ? ' done' : '') + '" data-id="' + esc(id) + '" onclick="openTask(this.dataset.id)">' +
+    '<button class="check" aria-label="' + (closed ? 'החזר לפתוחות' : 'סמן כבוצע') + '" onclick="event.stopPropagation();toggleDone(this.parentNode.dataset.id)">✓</button>' +
+    '<div class="t-body"><div class="t-title">' + esc(r[COL.title] || '(בלי כותרת)') + '</div>' +
+    (r[COL.details] ? '<div class="t-details">' + esc(r[COL.details]) + '</div>' : '') +
+    (meta.length ? '<div class="t-meta">' + meta.join('') + '</div>' : '') +
+    '</div></div>';
+}
+function renderStatus() {
+  const el = document.getElementById('status');
+  const txt = document.getElementById('statusText');
+  el.className = 'status';
+  if (!S.cfg) { txt.textContent = 'לא מחובר'; el.classList.add('off'); return; }
+  if (S.outbox.length) {
+    el.classList.add(S.online ? 'pending' : 'off');
+    txt.textContent = S.outbox.length + ' שינויים ממתינים' + (S.online ? '' : ' · אין קליטה, יישלחו כשתחזור');
+  } else if (S.lastError) {
+    el.classList.add('off');
+    txt.textContent = S.lastError + (S.syncedAt ? ' · עודכן ' + ago(S.syncedAt) : '');
+  } else {
+    txt.textContent = S.syncedAt ? 'מסונכרן עם הגיליון · ' + ago(S.syncedAt) : 'מתחבר…';
+  }
+  document.getElementById('syncBtn').classList.toggle('spin', S.syncing);
+}
+function renderAreaPick(areas) {
+  if (!S.addArea || (!areas.includes(S.addArea) && areas.length)) S.addArea = areas[0] || 'היום, אישי';
+  document.getElementById('areaPick').textContent = S.addArea;
+}
+
+// ---------- Actions ----------
+function setFilter(key) {
+  S.filter = key; lsSet(LS.filter, key);
+  // Adding while looking at one area should add to that area.
+  if (key !== 'all') { S.addArea = key; lsSet(LS.area, key); }
+  render();
+}
+function cycleArea() {
+  const areas = areasOf(viewRows());
+  if (!areas.length) return;
+  S.addArea = areas[(areas.indexOf(S.addArea) + 1) % areas.length];
+  lsSet(LS.area, S.addArea);
+  renderAreaPick(areas);
+}
+function queue(op) {
+  // Two edits to the same row before a sync collapse into one, keeping the FIRST base:
+  // the base must be what the sheet had, not what we had in between.
+  const prev = S.outbox.find(o => o.id === op.id && !o.sending);
+  if (prev) {
+    Object.keys(op.set).forEach(k => {
+      if (prev.op !== 'add' && !(k in prev.base) && op.base && k in op.base) prev.base[k] = op.base[k];
+      prev.set[k] = op.set[k];
+    });
+  } else {
+    S.outbox.push(op);
+  }
+  lsSet(LS.outbox, S.outbox);
+  render();
+  scheduleSync(400);
+}
+function rowById(id) { return viewRows().find(r => r[COL.id] === id); }
+function sheetRow(id) { return S.rows.find(r => r[COL.id] === id) || {}; }
+function baseFor(id, keys) {
+  const r = sheetRow(id);
+  return Object.fromEntries(keys.map(k => [k, r[k] == null ? '' : r[k]]));
+}
+function edit(id, set) {
+  const isNew = S.outbox.some(o => o.op === 'add' && o.id === id && !S.rows.some(r => r[COL.id] === id));
+  queue({ op: isNew ? 'add' : 'update', id, set, base: isNew ? {} : baseFor(id, Object.keys(set)) });
+}
+function toggleDone(id) {
+  const r = rowById(id);
+  if (!r) return;
+  const closing = !isClosed(r);
+  const set = closing
+    ? { [COL.done]: 'TRUE', [COL.doneAt]: todayStr() }
+    : { [COL.done]: 'FALSE', [COL.doneAt]: '', [COL.archived]: 'FALSE' };
+  // Reopening something Instinct filed under the archive area needs a real area back.
+  if (!closing && r[COL.area] === ARCHIVE_AREA) set[COL.area] = S.addArea || areasOf(viewRows())[0] || '';
+  const el = document.querySelector('.task[data-id="' + CSS.escape(id) + '"]');
+  if (el && closing) { el.classList.add('done', 'leaving'); setTimeout(() => edit(id, set), 260); }
+  else edit(id, set);
+  toast(closing ? 'סומן כבוצע' : 'הוחזר לפתוחות', closing ? () => toggleDone(id) : null);
+}
+function addTask(e) {
+  e.preventDefault();
+  const input = document.getElementById('addInput');
+  const title = input.value.trim();
+  if (!title) return false;
+  if (!S.cfg) { openSettings(); return false; }
+  queue({ op: 'add', id: newId(), set: { [COL.title]: title, [COL.area]: S.addArea, [COL.done]: 'FALSE', [COL.archived]: 'FALSE' }, base: {} });
+  input.value = '';
+  document.getElementById('addBtn').disabled = true;
+  return false;
+}
+
+// ---------- Editor ----------
+function openTask(id) {
+  const r = rowById(id);
+  if (!r) return;
+  const areas = areasOf(viewRows());
+  const own = r[COL.area] || 'ללא אזור';
+  if (!areas.includes(own)) areas.push(own);
+  const contacts = contactsOf((r[COL.title] || '') + ' ' + (r[COL.details] || ''));
+  modal(
+    '<h2>עריכת משימה</h2>' +
+    (contacts.length ? '<div class="links">' + contacts.map(c => '<a class="ltr" href="' + esc(c.href) + '" target="_blank" rel="noopener">' + esc(c.label) + '</a>').join('') + '</div>' : '') +
+    '<label class="field"><span>משימה</span><textarea id="eTitle" style="min-height:64px">' + esc(r[COL.title]) + '</textarea></label>' +
+    '<label class="field"><span>פרטים</span><textarea id="eDetails">' + esc(r[COL.details]) + '</textarea></label>' +
+    '<label class="field"><span>אזור</span><select id="eArea">' +
+      areas.map(a => '<option' + (a === (r[COL.area] || 'ללא אזור') ? ' selected' : '') + '>' + esc(a) + '</option>').join('') +
+      '<option value="__new">+ אזור חדש…</option></select></label>' +
+    '<label class="field"><span>עדיפות</span><input id="ePrio" value="' + esc(r[COL.prio]) + '" list="prios"></label>' +
+    '<datalist id="prios">' + [...new Set(viewRows().map(x => x[COL.prio]).filter(Boolean))].map(p => '<option value="' + esc(p) + '">').join('') + '</datalist>' +
+    '<div class="row-btns"><button class="btn primary" onclick="saveTask(' + esc(JSON.stringify(id)) + ')">שמירה</button>' +
+    '<button class="btn" onclick="closeModal()">ביטול</button></div>' +
+    '<div class="row-btns"><button class="btn" onclick="closeModal();toggleDone(' + esc(JSON.stringify(id)) + ')">' + (isClosed(r) ? '↩︎ החזר לפתוחות' : '✓ סמן כבוצע') + '</button>' +
+    (S.sheetUrl ? '<a class="btn" href="' + esc(S.sheetUrl) + '" target="_blank" rel="noopener">פתח בגיליון</a>' : '') + '</div>'
+  );
+  document.getElementById('eArea').onchange = e => {
+    if (e.target.value !== '__new') return;
+    const name = (prompt('שם האזור החדש') || '').trim();
+    if (!name) { e.target.value = r[COL.area]; return; }
+    const o = document.createElement('option'); o.textContent = name; o.selected = true;
+    e.target.insertBefore(o, e.target.lastElementChild);
+  };
+}
+function saveTask(id) {
+  const r = rowById(id) || {};
+  const next = {
+    [COL.title]: document.getElementById('eTitle').value.trim(),
+    [COL.details]: document.getElementById('eDetails').value.trim(),
+    [COL.area]: document.getElementById('eArea').value === 'ללא אזור' ? '' : document.getElementById('eArea').value,
+    [COL.prio]: document.getElementById('ePrio').value.trim()
+  };
+  // Send only what actually changed: an untouched field is never written, so it can
+  // never overwrite what Instinct put there in the meantime.
+  const set = {};
+  Object.keys(next).forEach(k => { if ((r[k] || '') !== next[k]) set[k] = next[k]; });
+  closeModal();
+  if (Object.keys(set).length) edit(id, set);
+}
+
+// ---------- Settings / connection ----------
+function genToken() {
+  const a = new Uint8Array(18); crypto.getRandomValues(a);
+  return Array.from(a, b => b.toString(36).padStart(2, '0')).join('').slice(0, 28);
+}
+let SCRIPT_CACHE = null;
+async function scriptText(token) {
+  if (!SCRIPT_CACHE) SCRIPT_CACHE = await (await fetch('apps-script.txt', { cache: 'no-cache' })).text();
+  return SCRIPT_CACHE.replace('__TOKEN__', token);
+}
+function draftToken() {
+  // The token is born here, on the device, and only ever lives in the sheet's script and
+  // in this browser. It is never in the repo, which is public.
+  let t = lsGet('tasks.draftToken', '');
+  if (!t) { t = (S.cfg && S.cfg.token) || genToken(); lsSet('tasks.draftToken', t); }
+  return t;
+}
+function openSettings(msg) {
+  const connected = !!S.cfg;
+  modal(
+    '<h2>' + (connected ? 'חיבור לגיליון' : 'חיבור לגיליון · פעם אחת') + '</h2>' +
+    (msg ? '<div class="note err">' + esc(msg) + '</div>' : '') +
+    (connected
+      ? '<div class="note">מחובר. ' + (S.syncedAt ? 'סונכרן ' + ago(S.syncedAt) + '.' : '') + '</div>' +
+        '<div class="row-btns"><button class="btn primary" onclick="shareLink()">🔗 קישור לחיבור מכשיר נוסף</button></div>' +
+        '<div class="row-btns"><button class="btn" onclick="toggleTheme()">◐ ערכת צבעים</button>' +
+        '<button class="btn danger" onclick="disconnect()">ניתוק</button></div>' +
+        '<div class="row-btns"><button class="btn" onclick="closeModal()">סגירה</button></div>'
+      : '<ol class="steps">' +
+        '<li>פתח את הגיליון <b>משימות של רון</b> במחשב.</li>' +
+        '<li>בתפריט: <b>תוספים ← Apps Script</b>. מחק את כל מה שכתוב שם.</li>' +
+        '<li><button class="btn primary" style="width:100%" onclick="copyScript()">📋 העתק את הסקריפט</button> והדבק אותו שם. שמור (Ctrl+S).</li>' +
+        '<li>למעלה: <b>פריסה ← פריסה חדשה</b>. בגלגל השיניים בחר <b>אפליקציית אינטרנט</b>. ' +
+        '"הפעלה בתור": <b>אני</b>. "למי יש גישה": <b>כל אחד</b>. לחץ <b>פריסה</b>.</li>' +
+        '<li>גוגל יבקש אישור. אם יופיע "גוגל לא אימתה את האפליקציה", לחץ <b>מתקדם ← מעבר אל…</b>. זה הסקריפט שלך, בגיליון שלך.</li>' +
+        '<li>העתק את <b>כתובת אפליקציית האינטרנט</b> והדבק כאן:</li></ol>' +
+        '<label class="field"><input id="sUrl" class="ltr" placeholder="https://script.google.com/macros/s/…/exec" inputmode="url"></label>' +
+        '<div class="row-btns"><button class="btn primary" onclick="connect()">התחבר</button>' +
+        '<button class="btn" onclick="closeModal()">אחר כך</button></div>')
+  );
+}
+async function copyScript() {
+  try {
+    await navigator.clipboard.writeText(await scriptText(draftToken()));
+    toast('הסקריפט הועתק. עכשיו הדבק אותו ב-Apps Script.');
+  } catch (e) {
+    toast('ההעתקה נכשלה. נסה שוב מהמחשב.');
+  }
+}
+async function connect() {
+  const url = document.getElementById('sUrl').value.trim();
+  if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) {
+    openSettings('זו לא נראית כמו כתובת של Apps Script. היא מתחילה ב-https://script.google.com/macros/s/');
+    return;
+  }
+  const cfg = { url, token: draftToken() };
+  try {
+    const res = await call(cfg, []);
+    if (!res.ok) throw new Error(res.error);
+    S.cfg = cfg; lsSet(LS.cfg, cfg);
+    closeModal();
+    accept(res);
+    toast('מחובר. ' + res.rows.length + ' משימות נמשכו מהגיליון.');
+  } catch (e) {
+    openSettings(e.message === 'token'
+      ? 'הכתובת עונה, אבל הסקריפט שבה לא הסקריפט שהועתק מכאן. העתק שוב (שלב 3), הדבק, ופרוס גרסה חדשה.'
+      : e.message === 'no-sheet'
+        ? 'הסקריפט רץ, אבל לא מצא לשונית בשם "משימות" בגיליון.'
+        : 'לא הצלחתי להגיע לכתובת. בדוק שהעתקת את כל הכתובת ושהגישה היא "כל אחד".');
+  }
+}
+function shareLink() {
+  // The connection travels in the #fragment, which browsers never send to any server.
+  const link = location.origin + location.pathname + '#connect=' + btoa(JSON.stringify(S.cfg));
+  navigator.clipboard.writeText(link).then(
+    () => toast('הקישור הועתק. פתח אותו במכשיר השני. מי שמחזיק אותו יכול לערוך את המשימות, אז שלח רק לעצמך.'),
+    () => prompt('העתק את הקישור:', link));
+}
+function readConnectLink() {
+  const m = location.hash.match(/connect=([^&]+)/);
+  if (!m) return;
+  try {
+    const cfg = JSON.parse(atob(decodeURIComponent(m[1])));
+    if (cfg.url && cfg.token) { S.cfg = cfg; lsSet(LS.cfg, cfg); lsSet('tasks.draftToken', cfg.token); }
+  } catch (e) {}
+  history.replaceState(null, '', location.pathname);
+}
+function disconnect() {
+  if (S.outbox.length && !confirm('יש ' + S.outbox.length + ' שינויים שעוד לא הגיעו לגיליון. לנתק בכל זאת? הם יימחקו.')) return;
+  if (!S.outbox.length && !confirm('לנתק את המכשיר הזה מהגיליון? הגיליון עצמו לא משתנה.')) return;
+  ['cfg', 'rows', 'at', 'outbox', 'sheetUrl'].forEach(k => { try { localStorage.removeItem(LS[k]); } catch (e) {} });
+  S.cfg = null; S.rows = []; S.outbox = []; S.syncedAt = null;
+  closeModal(); render();
+}
+function toggleTheme() {
+  const light = document.documentElement.dataset.theme !== 'light';
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  lsSet('tasks.theme', light ? 'light' : 'dark');
+}
+
+// ---------- Sync ----------
+async function call(cfg, ops) {
+  // text/plain keeps this a "simple" request: Apps Script cannot answer a CORS preflight.
+  const res = await fetch(cfg.url, {
+    method: 'POST', redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ token: cfg.token, ops })
+  });
+  if (!res.ok) throw new Error('http ' + res.status);
+  return res.json();
+}
+function accept(res) {
+  S.rows = res.rows || [];
+  S.syncedAt = res.at || new Date().toISOString();
+  if (res.sheetUrl) { S.sheetUrl = res.sheetUrl; lsSet(LS.sheetUrl, res.sheetUrl); }
+  S.lastError = '';
+  lsSet(LS.rows, S.rows); lsSet(LS.at, S.syncedAt);
+  render();
+}
+let syncTimer = null;
+function scheduleSync(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); }
+async function syncNow(manual) {
+  if (!S.cfg) { if (manual) openSettings(); return; }
+  if (S.syncing) return;
+  S.syncing = true; renderStatus();
+  // Mark exactly what goes out. Anything queued while this request is in the air stays
+  // for the next round, and a lost answer just resends the same ops (they are idempotent:
+  // an add finds its id, an update finds the cell already equal).
+  const batch = S.outbox.slice();
+  batch.forEach(o => { o.sending = true; });
+  try {
+    const res = await call(S.cfg, batch.map(({ sending, ...o }) => o));
+    if (!res.ok) {
+      batch.forEach(o => { delete o.sending; });
+      S.lastError = res.error === 'token' ? 'הסקריפט בגיליון לא מזהה את המכשיר' : 'שגיאה מהגיליון';
+      if (manual && res.error === 'token') openSettings('הסקריפט בגיליון השתנה. צריך לחבר מחדש.');
+    } else {
+      S.outbox = S.outbox.filter(o => !batch.includes(o));
+      lsSet(LS.outbox, S.outbox);
+      const conflicts = (res.results || []).filter(x => x.conflicts && x.conflicts.length);
+      const missing = (res.results || []).filter(x => x.error === 'missing');
+      accept(res);
+      if (conflicts.length) toast('משימה השתנתה בגיליון בזמן שערכת אותה. הגרסה מהגיליון נשמרה.');
+      else if (missing.length) toast('משימה שערכת כבר לא קיימת בגיליון.');
+    }
+  } catch (e) {
+    batch.forEach(o => { delete o.sending; });
+    S.lastError = navigator.onLine ? 'אין חיבור לגיליון' : 'אין קליטה';
+  }
+  S.syncing = false;
+  render();
+}
+
+// ---------- Modal / toast ----------
+function modal(html) {
+  document.getElementById('toastBox').innerHTML = '';
+  document.getElementById('modal').innerHTML =
+    '<div class="veil" onclick="if(event.target===this)closeModal()"><div class="sheet">' + html + '</div></div>';
+}
+function closeModal() { document.getElementById('modal').innerHTML = ''; }
+let toastTimer = null;
+function toast(text, undo) {
+  const box = document.getElementById('toastBox');
+  box.innerHTML = '<div class="toast"><span>' + esc(text) + '</span>' + (undo ? '<button id="undoBtn">ביטול</button>' : '') + '</div>';
+  if (undo) document.getElementById('undoBtn').onclick = () => { box.innerHTML = ''; undo(); };
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { box.innerHTML = ''; }, undo ? 5000 : 3500);
+}
+
+// ---------- Init ----------
+(function init() {
+  try { const t = JSON.parse(localStorage.getItem('tasks.theme')); if (t === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
+  readConnectLink();
+  // Anything that was in the air when the app was closed goes out again.
+  S.outbox.forEach(o => { delete o.sending; });
+  render();
+  if (S.cfg) syncNow(); else openSettings();
+  // The sheet changes behind our back (Instinct, the browser on the computer), so look
+  // again whenever the app comes back to the front, and quietly every minute while open.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+  window.addEventListener('online', () => { S.online = true; syncNow(); });
+  window.addEventListener('offline', () => { S.online = false; renderStatus(); });
+  setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
+  setInterval(renderStatus, 30000);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>

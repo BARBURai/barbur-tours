@@ -1,0 +1,145 @@
+// Ron's tasks: the bridge between the tasks app and this sheet.
+//
+// The sheet is the single source of truth. Instinct writes to it, Ron edits it by hand,
+// and the app writes to it through this script. So the script never rewrites the sheet:
+// it finds one row by its id and changes only the cells it was asked to change.
+//
+// Every write carries the value the app last saw in that cell ("base"). If the cell has
+// changed in the sheet since then - Instinct or Ron got there first - the sheet wins and
+// the app is told about it. Nothing anyone else wrote is overwritten silently.
+//
+// Setup (once): Extensions > Apps Script, replace everything with this file, then
+// Deploy > New deployment > Web app, "Execute as: Me", "Who has access: Anyone".
+
+const TOKEN = '__TOKEN__';
+const SHEET_NAME = 'משימות';
+// Filled by the sheet itself (formulas). Never written to.
+const READONLY = ['דירוג (אוטומטי)'];
+
+function doPost(e) {
+  let body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) {}
+  return json_(handle_(body));
+}
+
+// A GET answers only "is this the right address" - the token never goes in a URL.
+function doGet() {
+  return json_({ ok: true, alive: true });
+}
+
+function handle_(body) {
+  if (!body || body.token !== TOKEN) return { ok: false, error: 'token' };
+  const sheet = SpreadsheetApp.getActive().getSheetByName(SHEET_NAME);
+  if (!sheet) return { ok: false, error: 'no-sheet' };
+
+  const results = [];
+  const ops = Array.isArray(body.ops) ? body.ops : [];
+  if (ops.length) {
+    // Instinct and the app may write in the same second; one at a time.
+    const lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      ops.forEach(op => results.push(apply_(sheet, op)));
+      SpreadsheetApp.flush();
+    } finally {
+      lock.releaseLock();
+    }
+  }
+  const t = read_(sheet);
+  return {
+    ok: true,
+    results: results,
+    headers: t.headers,
+    rows: t.rows,
+    sheetUrl: SpreadsheetApp.getActive().getUrl(),
+    at: new Date().toISOString()
+  };
+}
+
+function read_(sheet) {
+  const range = sheet.getDataRange();
+  const values = range.getValues();
+  const headers = (values[0] || []).map(h => String(h).trim());
+  const idCol = headers.indexOf('id');
+  const rows = [];
+  for (let r = 1; r < values.length; r++) {
+    const id = idCol >= 0 ? String(values[r][idCol]).trim() : '';
+    if (!id) continue;
+    const row = { _row: r + 1 };
+    headers.forEach((h, c) => { if (h) row[h] = norm_(values[r][c]); });
+    rows.push(row);
+  }
+  return { headers: headers, rows: rows, values: values, idCol: idCol };
+}
+
+// Everything travels as text, so "the same value" means the same text on both sides.
+function norm_(v) {
+  if (v === true) return 'TRUE';
+  if (v === false) return 'FALSE';
+  if (v instanceof Date) {
+    return Utilities.formatDate(v, Session.getScriptTimeZone(), 'dd.MM.yyyy');
+  }
+  return v == null ? '' : String(v);
+}
+
+// Checkbox columns hold real booleans; writing the text "TRUE" would break the box.
+function toCell_(v) {
+  if (v === 'TRUE' || v === true) return true;
+  if (v === 'FALSE' || v === false) return false;
+  return v == null ? '' : String(v);
+}
+
+function apply_(sheet, op) {
+  const t = read_(sheet);
+  if (t.idCol < 0) return { id: op.id, ok: false, error: 'no-id-column' };
+  const set = op.set || {};
+  const base = op.base || {};
+  let rowIndex = -1;
+  for (let r = 1; r < t.values.length; r++) {
+    if (String(t.values[r][t.idCol]).trim() === op.id) { rowIndex = r; break; }
+  }
+
+  // A new task. If the id is already there, this is a retry of an add whose answer
+  // was lost on the way back - treat it as done rather than adding a twin.
+  if (op.op === 'add' && rowIndex < 0) {
+    let target = t.values.length + 1;
+    for (let r = 1; r < t.values.length; r++) {
+      const empty = t.values[r].every((v, c) => READONLY.indexOf(t.headers[c]) >= 0 || v === '' || v === false);
+      if (empty) { target = r + 1; break; }
+    }
+    t.headers.forEach((h, c) => {
+      if (!h) return;
+      const cell = sheet.getRange(target, c + 1);
+      if (READONLY.indexOf(h) >= 0) {
+        // Carry the row formula down from the row above, as the sheet would.
+        const above = target > 2 ? sheet.getRange(target - 1, c + 1).getFormulaR1C1() : '';
+        if (above && !cell.getFormula()) cell.setFormulaR1C1(above);
+        return;
+      }
+      const v = h === 'id' ? op.id : set[h];
+      if (v !== undefined) cell.setValue(toCell_(v));
+    });
+    return { id: op.id, ok: true, added: true };
+  }
+
+  if (rowIndex < 0) return { id: op.id, ok: false, error: 'missing' };
+
+  const conflicts = [];
+  Object.keys(set).forEach(h => {
+    const c = t.headers.indexOf(h);
+    if (c < 0 || h === 'id' || READONLY.indexOf(h) >= 0) return;
+    const current = norm_(t.values[rowIndex][c]);
+    const wanted = norm_(toCell_(set[h]));
+    if (current === wanted) return;
+    if (Object.prototype.hasOwnProperty.call(base, h) && current !== norm_(toCell_(base[h]))) {
+      conflicts.push(h);
+      return;
+    }
+    sheet.getRange(rowIndex + 1, c + 1).setValue(toCell_(set[h]));
+  });
+  return { id: op.id, ok: true, conflicts: conflicts };
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
