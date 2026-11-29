@@ -4,7 +4,7 @@
 // app keeps its last copy in localStorage and talks to Apps Script on another origin,
 // which this worker deliberately leaves alone - a cached answer from the sheet would be
 // a second, stale source of truth.
-const CACHE = 'barbur-tasks-v2';
+const CACHE = 'barbur-tasks-v3';
 
 const SHELL = [
   './',

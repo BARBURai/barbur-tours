@@ -236,11 +236,21 @@ async function browserChecks() {
   const fresh = await browser.newContext({ viewport: { width: 360, height: 640 }, locale: 'he-IL' });
   const p2 = await fresh.newPage();
   p2.on('pageerror', e => errors.push(String(e)));
-  await p2.goto(base + '/tasks/');
+  await p2.goto(base + '/tasks/#sheet=1HOQFf-VpboubsYM-Yvycm92lTSo20Ne_M-A7AdbDU2s');
   await p2.waitForSelector('.steps');
   await p2.screenshot({ path: join(OUT, 'tasks-setup.png') });
+  check('a #sheet= link fills step 1 by itself', (await p2.inputValue('#sSheet')).includes('1HOQFf-VpboubsYM-Yvycm92lTSo20Ne_M-A7AdbDU2s') && await p2.isVisible('#sheetOk'));
   const script = await p2.evaluate(() => scriptText(draftToken(), sheetIdFrom('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd/edit?gid=0')));
   check('the copied script carries a generated token, not the placeholder', !script.includes('__TOKEN__') && /const TOKEN = '[a-z0-9]{20,}'/.test(script));
+  const ids = await p2.evaluate(() => [
+    'https://docs.google.com/spreadsheets/d/1HOQFf-VpboubsYM-Yvycm92lTSo20Ne_M-A7AdbDU2s/edit',
+    'https://docs.google.com/spreadsheets/u/0/d/1HOQFf-VpboubsYM-Yvycm92lTSo20Ne_M-A7AdbDU2s/edit?usp=drivesdk',
+    'הנה הקישור: https://docs.google.com/spreadsheets/d/1HOQFf-VpboubsYM-Yvycm92lTSo20Ne_M-A7AdbDU2s/edit#gid=0 ',
+    'https://drive.google.com/open?id=1HOQFf-VpboubsYM-Yvycm92lTSo20Ne_M-A7AdbDU2s',
+    '1HOQFf-VpboubsYM-Yvycm92lTSo20Ne_M-A7AdbDU2s'
+  ].map(sheetIdFrom).concat(sheetIdFrom('https://script.google.com/home')));
+  check('the sheet id is found in every shape a phone copies the link in',
+    ids.slice(0, 5).every(x => x === '1HOQFf-VpboubsYM-Yvycm92lTSo20Ne_M-A7AdbDU2s') && ids[5] === '', JSON.stringify(ids));
   check('the copied script carries the sheet id taken from the pasted link', script.includes("const SHEET_ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd'"));
 
   await page.evaluate(() => toggleTheme());

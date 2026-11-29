@@ -472,7 +472,10 @@ async function scriptText(token, sheetId) {
   return SCRIPT_CACHE.replace('__TOKEN__', token).replace('__SHEET_ID__', sheetId || '');
 }
 function sheetIdFrom(link) {
-  const m = String(link || '').match(/\/spreadsheets\/d\/([\w-]{20,})/) || String(link || '').trim().match(/^([\w-]{30,})$/);
+  // Phones copy the link in several shapes (/u/0/d/…, ?id=…, with text around it), so
+  // look for the id itself rather than for one exact URL.
+  const s = String(link || '');
+  const m = s.match(/\/d\/([\w-]{25,})/) || s.match(/[?&]id=([\w-]{25,})/) || s.match(/([\w-]{40,})/);
   return m ? m[1] : '';
 }
 function draftToken() {
@@ -495,7 +498,8 @@ function openSettings(msg) {
         '<div class="row-btns"><button class="btn" onclick="closeModal()">סגירה</button></div>'
       : '<ol class="steps">' +
         '<li>הדבק כאן את הקישור לגיליון <b>משימות של רון</b> (מהדפדפן, כשהגיליון פתוח):' +
-        '<label class="field" style="margin:6px 0 0"><input id="sSheet" class="ltr" placeholder="https://docs.google.com/spreadsheets/d/…" value="' + esc(lsGet('tasks.sheetLink', '')) + '" inputmode="url"></label></li>' +
+        '<label class="field" style="margin:6px 0 0"><input id="sSheet" class="ltr" placeholder="https://docs.google.com/spreadsheets/d/…" value="' + esc(lsGet('tasks.sheetLink', '')) + '" inputmode="url" oninput="sheetOk.hidden=!sheetIdFrom(this.value)"></label>' +
+        '<div id="sheetOk" style="color:var(--green);font-size:14.5px;margin-top:4px"' + (sheetIdFrom(lsGet('tasks.sheetLink', '')) ? '' : ' hidden') + '>✓ הגיליון זוהה</div></li>' +
         '<li><button class="btn primary" style="width:100%" onclick="copyScript()">📋 העתק את הסקריפט</button></li>' +
         '<li>ב-<b>script.google.com</b>: <b>פרויקט חדש</b>. מחק את מה שכתוב שם, הדבק, ושמור (Ctrl+S).</li>' +
         '<li>למעלה: <b>פריסה ← פריסה חדשה</b>. בגלגל השיניים בחר <b>אפליקציית אינטרנט</b>. ' +
@@ -510,7 +514,7 @@ function openSettings(msg) {
 async function copyScript() {
   const link = document.getElementById('sSheet').value.trim();
   const id = sheetIdFrom(link);
-  if (!id) { toast('קודם הדבק בשלב 1 את הקישור לגיליון.'); return; }
+  if (!id) { toast(link ? 'זה לא נראה כמו קישור לגיליון גוגל. העתק אותו שוב מההודעה שלי.' : 'קודם הדבק בשלב 1 את הקישור לגיליון.'); return; }
   lsSet('tasks.sheetLink', link);
   try {
     await navigator.clipboard.writeText(await scriptText(draftToken(), id));
@@ -551,6 +555,9 @@ function shareLink() {
     () => prompt('העתק את הקישור:', link));
 }
 function readConnectLink() {
+  // #sheet=<id> pre-fills step 1, so a link sent to the owner skips the copy-paste.
+  const sh = location.hash.match(/sheet=([\w-]{25,})/);
+  if (sh) { lsSet('tasks.sheetLink', 'https://docs.google.com/spreadsheets/d/' + sh[1] + '/edit'); history.replaceState(null, '', location.pathname); }
   const m = location.hash.match(/connect=([^&]+)/);
   if (!m) return;
   try {
