@@ -8,10 +8,14 @@
 // changed in the sheet since then - Instinct or Ron got there first - the sheet wins and
 // the app is told about it. Nothing anyone else wrote is overwritten silently.
 //
-// Setup (once): Extensions > Apps Script, replace everything with this file, then
-// Deploy > New deployment > Web app, "Execute as: Me", "Who has access: Anyone".
+// Setup (once): a new project at script.google.com (or Extensions > Apps Script from the
+// sheet - both work), paste this file, then Deploy > New deployment > Web app,
+// "Execute as: Me", "Who has access: Anyone".
 
 const TOKEN = '__TOKEN__';
+// The sheet, by id. A project made at script.google.com is not attached to any sheet,
+// so getActive() would be empty there; the id makes the script work wherever it lives.
+const SHEET_ID = '__SHEET_ID__';
 const SHEET_NAME = 'משימות';
 // Filled by the sheet itself (formulas). Never written to.
 const READONLY = ['דירוג (אוטומטי)'];
@@ -29,7 +33,9 @@ function doGet() {
 
 function handle_(body) {
   if (!body || body.token !== TOKEN) return { ok: false, error: 'token' };
-  const sheet = SpreadsheetApp.getActive().getSheetByName(SHEET_NAME);
+  const book = book_();
+  if (!book) return { ok: false, error: 'no-book' };
+  const sheet = book.getSheetByName(SHEET_NAME);
   if (!sheet) return { ok: false, error: 'no-sheet' };
 
   const results = [];
@@ -51,9 +57,14 @@ function handle_(body) {
     results: results,
     headers: t.headers,
     rows: t.rows,
-    sheetUrl: SpreadsheetApp.getActive().getUrl(),
+    sheetUrl: book.getUrl(),
     at: new Date().toISOString()
   };
+}
+
+function book_() {
+  if (SHEET_ID && SHEET_ID.indexOf('__') !== 0) return SpreadsheetApp.openById(SHEET_ID);
+  return SpreadsheetApp.getActive();
 }
 
 function read_(sheet) {

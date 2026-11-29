@@ -467,9 +467,13 @@ function genToken() {
   return Array.from(a, b => b.toString(36).padStart(2, '0')).join('').slice(0, 28);
 }
 let SCRIPT_CACHE = null;
-async function scriptText(token) {
+async function scriptText(token, sheetId) {
   if (!SCRIPT_CACHE) SCRIPT_CACHE = await (await fetch('apps-script.txt', { cache: 'no-cache' })).text();
-  return SCRIPT_CACHE.replace('__TOKEN__', token);
+  return SCRIPT_CACHE.replace('__TOKEN__', token).replace('__SHEET_ID__', sheetId || '');
+}
+function sheetIdFrom(link) {
+  const m = String(link || '').match(/\/spreadsheets\/d\/([\w-]{20,})/) || String(link || '').trim().match(/^([\w-]{30,})$/);
+  return m ? m[1] : '';
 }
 function draftToken() {
   // The token is born here, on the device, and only ever lives in the sheet's script and
@@ -490,12 +494,13 @@ function openSettings(msg) {
         '<button class="btn danger" onclick="disconnect()">ניתוק</button></div>' +
         '<div class="row-btns"><button class="btn" onclick="closeModal()">סגירה</button></div>'
       : '<ol class="steps">' +
-        '<li>פתח את הגיליון <b>משימות של רון</b> במחשב.</li>' +
-        '<li>בתפריט: <b>תוספים ← Apps Script</b>. מחק את כל מה שכתוב שם.</li>' +
-        '<li><button class="btn primary" style="width:100%" onclick="copyScript()">📋 העתק את הסקריפט</button> והדבק אותו שם. שמור (Ctrl+S).</li>' +
+        '<li>הדבק כאן את הקישור לגיליון <b>משימות של רון</b> (מהדפדפן, כשהגיליון פתוח):' +
+        '<label class="field" style="margin:6px 0 0"><input id="sSheet" class="ltr" placeholder="https://docs.google.com/spreadsheets/d/…" value="' + esc(lsGet('tasks.sheetLink', '')) + '" inputmode="url"></label></li>' +
+        '<li><button class="btn primary" style="width:100%" onclick="copyScript()">📋 העתק את הסקריפט</button></li>' +
+        '<li>ב-<b>script.google.com</b>: <b>פרויקט חדש</b>. מחק את מה שכתוב שם, הדבק, ושמור (Ctrl+S).</li>' +
         '<li>למעלה: <b>פריסה ← פריסה חדשה</b>. בגלגל השיניים בחר <b>אפליקציית אינטרנט</b>. ' +
         '"הפעלה בתור": <b>אני</b>. "למי יש גישה": <b>כל אחד</b>. לחץ <b>פריסה</b>.</li>' +
-        '<li>גוגל יבקש אישור. אם יופיע "גוגל לא אימתה את האפליקציה", לחץ <b>מתקדם ← מעבר אל…</b>. זה הסקריפט שלך, בגיליון שלך.</li>' +
+        '<li>גוגל יבקש אישור. אם יופיע "גוגל לא אימתה את האפליקציה", לחץ <b>מתקדם ← מעבר אל…</b>. זה הסקריפט שלך, בחשבון שלך.</li>' +
         '<li>העתק את <b>כתובת אפליקציית האינטרנט</b> והדבק כאן:</li></ol>' +
         '<label class="field"><input id="sUrl" class="ltr" placeholder="https://script.google.com/macros/s/…/exec" inputmode="url"></label>' +
         '<div class="row-btns"><button class="btn primary" onclick="connect()">התחבר</button>' +
@@ -503,8 +508,12 @@ function openSettings(msg) {
   );
 }
 async function copyScript() {
+  const link = document.getElementById('sSheet').value.trim();
+  const id = sheetIdFrom(link);
+  if (!id) { toast('קודם הדבק בשלב 1 את הקישור לגיליון.'); return; }
+  lsSet('tasks.sheetLink', link);
   try {
-    await navigator.clipboard.writeText(await scriptText(draftToken()));
+    await navigator.clipboard.writeText(await scriptText(draftToken(), id));
     toast('הסקריפט הועתק. עכשיו הדבק אותו ב-Apps Script.');
   } catch (e) {
     toast('ההעתקה נכשלה. נסה שוב מהמחשב.');
@@ -529,6 +538,8 @@ async function connect() {
       ? 'הכתובת עונה, אבל הסקריפט שבה לא הסקריפט שהועתק מכאן. העתק שוב (שלב 3), הדבק, ופרוס גרסה חדשה.'
       : e.message === 'no-sheet'
         ? 'הסקריפט רץ, אבל לא מצא לשונית בשם "משימות" בגיליון.'
+        : e.message === 'no-book'
+        ? 'הסקריפט רץ, אבל לא יודע איזה גיליון. העתק אותו שוב אחרי שהדבקת את הקישור בשלב 1.'
         : 'לא הצלחתי להגיע לכתובת. בדוק שהעתקת את כל הכתובת ושהגישה היא "כל אחד".');
   }
 }

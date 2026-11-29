@@ -62,14 +62,20 @@ function makeSpreadsheet(state) {
     getDataRange: () => ({ getValues: () => state.grid.map(row => row.slice()) }),
     getRange: range
   };
+  const book = () => ({ getSheetByName: n => (n === 'משימות' ? sheet : null), getUrl: () => 'https://docs.google.com/spreadsheets/d/TEST/edit' });
   return {
-    getActive: () => ({ getSheetByName: n => (n === 'משימות' ? sheet : null), getUrl: () => 'https://docs.google.com/spreadsheets/d/TEST/edit' }),
+    // A project made at script.google.com has no active spreadsheet - only openById works.
+    getActive: () => (state.standalone ? null : book()),
+    openById: id => (id === state.sheetId ? book() : (() => { throw new Error('no access to ' + id); })()),
     flush: () => {}
   };
 }
 
-async function loadScript(state) {
-  const src = (await readFile(join(ROOT, 'tasks/apps-script.txt'), 'utf8')).replace('__TOKEN__', TOKEN);
+const SHEET_ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd';
+async function loadScript(state, sheetId = SHEET_ID) {
+  state.sheetId = SHEET_ID;
+  state.standalone = true;
+  const src = (await readFile(join(ROOT, 'tasks/apps-script.txt'), 'utf8')).replace('__TOKEN__', TOKEN).replace('__SHEET_ID__', sheetId);
   const ctx = {
     SpreadsheetApp: makeSpreadsheet(state),
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
@@ -90,6 +96,9 @@ const rowOf = (state, id) => state.grid.find(r => r[0] === id);
 async function scriptChecks() {
   const state = { ...freshGrid(), writes: [] };
   const post = await loadScript(state);
+
+  const noId = await loadScript({ ...freshGrid(), writes: [] }, '');
+  check('a script made at script.google.com without the sheet id says so', noId({ token: TOKEN, ops: [] }).error === 'no-book');
 
   check('wrong token is refused', post({ token: 'nope', ops: [] }).error === 'token');
   const list = post({ token: TOKEN, ops: [] });
@@ -230,8 +239,9 @@ async function browserChecks() {
   await p2.goto(base + '/tasks/');
   await p2.waitForSelector('.steps');
   await p2.screenshot({ path: join(OUT, 'tasks-setup.png') });
-  const script = await p2.evaluate(() => scriptText(draftToken()));
+  const script = await p2.evaluate(() => scriptText(draftToken(), sheetIdFrom('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd/edit?gid=0')));
   check('the copied script carries a generated token, not the placeholder', !script.includes('__TOKEN__') && /const TOKEN = '[a-z0-9]{20,}'/.test(script));
+  check('the copied script carries the sheet id taken from the pasted link', script.includes("const SHEET_ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd'"));
 
   await page.evaluate(() => toggleTheme());
   await shot('light');
