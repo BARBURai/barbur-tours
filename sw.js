@@ -4,7 +4,7 @@
 // blob: URL built at runtime, which browsers reject as a worker script - the failure
 // was swallowed by a .catch(()=>{}), so no worker was ever installed and nothing was
 // ever cached. A worker script has to be a real same-origin URL.
-const CACHE = 'barbur-tours-v50';
+const CACHE = 'barbur-tours-v51';
 
 // Everything needed to open the app with no network. The Firebase modules are included
 // because they are ES imports: without them index.html loads and then stalls.
@@ -51,7 +51,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE && !k.startsWith('barbur-tasks-')).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -85,6 +85,11 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+
+  // tasks/ is a separate app with its own worker and its own caches. Without this, a
+  // browser that has the travel app installed would serve tasks/ files from this cache
+  // forever, and open the travel app as the "offline copy" of the tasks page.
+  if (url.origin === self.location.origin && url.pathname.includes('/tasks/')) return;
 
   // Firestore keeps its own IndexedDB cache and holds a long-lived listen channel.
   // Intercepting googleapis.com breaks both, so it is passed straight through.

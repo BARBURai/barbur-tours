@@ -10,7 +10,8 @@
     "places": "node check-places.mjs",
     "find": "node find-place.mjs",
     "check": "node check-all.mjs",
-    "trip": "node trip-check.mjs"
+    "trip": "node trip-check.mjs",
+    "tasks": "node tasks-check.mjs"
   },
   "devDependencies": {
     "playwright-core": "^1.48.0"
