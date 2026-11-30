@@ -1,8 +1,9 @@
 {
+  "id": "/barbur-tours/",
   "name": "Barbur Tours",
   "short_name": "Barbur Tours",
-  "start_url": "./",
-  "scope": "./",
+  "start_url": "./index.html",
+  "scope": "./index.html",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0f1117",
