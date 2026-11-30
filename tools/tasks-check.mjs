@@ -128,6 +128,14 @@ async function scriptChecks() {
   post({ token: TOKEN, ops: [add] });
   check('re-sending the same add (lost answer) does not create a twin', state.grid.filter(r => r[0]).length === before + 1);
 
+  // The real sheet's rank column is ONE array formula in I2 covering I2:I100. With a
+  // single task, the first free row is 3, and copying I2's formula there breaks the array.
+  const arr = { grid: [HEADERS.slice(), ['a-1', 'one', '', 'x', '', false, '', false, 4], HEADERS.map(() => '')],
+    formulas: [HEADERS.map(() => ''), HEADERS.map((h, c) => (c === 8 ? '=ARRAYFORMULA(IF(A2:A100="","",4))' : '')), HEADERS.map(() => '')], writes: [] };
+  const postArr = await loadScript(arr);
+  postArr({ token: TOKEN, ops: [{ op: 'add', id: 'a-2', set: { 'כותרת': 'two' } }] });
+  check('an add never writes into the rank ARRAYFORMULA\'s range', arr.grid[2][0] === 'a-2' && arr.formulas[2][8] === '');
+
   const miss = post({ token: TOKEN, ops: [{ op: 'update', id: 'gone', set: { 'כותרת': 'x' } }] });
   check('editing a row deleted in the sheet is reported, not invented', miss.results[0].error === 'missing' && !rowOf(state, 'gone'));
 }
@@ -286,6 +294,25 @@ async function browserChecks() {
   ];
   check('dates in titles become chips, and titles without a date are left alone',
     JSON.stringify(dues) === JSON.stringify(want), JSON.stringify(dues));
+
+  // Priority: one tap writes the sheet's own dropdown value and moves the task up at once.
+  const card = page.locator('main .card', { hasText: 'לקנות חלב' });
+  const target = card.locator('.task', { hasText: 'לקנות חלב' });
+  const tid = await target.getAttribute('data-id');
+  await target.click();
+  await page.click('.prio-pick button.p1');
+  await page.evaluate(() => closeModal());
+  const firstNow = await page.locator('main .card', { hasText: 'לקנות חלב' }).locator('.task').first().getAttribute('data-id');
+  const urgent = await page.locator('.task[data-id="' + tid + '"]').getAttribute('class');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('tasks.outbox') || '[]').length === 0);
+  check('marking a task דחוף writes the sheet\'s value, moves it to the top, and marks it',
+    rowOf(state, tid)[col('עדיפות')] === 'דחוף' && firstNow === tid && /urgent/.test(urgent), [rowOf(state, tid)[col('עדיפות')], firstNow, tid, urgent].join('|'));
+  await shot('priority');
+  await page.locator('.task[data-id="' + tid + '"]').click();
+  await page.click('.prio-pick button.p1');
+  await page.evaluate(() => closeModal());
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('tasks.outbox') || '[]').length === 0);
+  check('tapping the chosen priority again clears it', rowOf(state, tid)[col('עדיפות')] === '');
 
   // The task opens to read, with one-tap call/WhatsApp for a customer.
   await page.locator('.task', { hasText: 'דנה' }).first().click();
