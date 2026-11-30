@@ -108,6 +108,17 @@ main { padding: 6px 16px 0; }
 .due.soon { background: rgba(96,165,250,.14); color: var(--blue); }
 .badge { font-size: 12.5px; border-radius: 6px; padding: 1px 7px; background: var(--surface-2); color: var(--text-dim); }
 .badge.prio { background: rgba(249,115,22,.16); color: var(--accent-2); font-weight: 600; }
+.badge.p1 { background: rgba(239,68,68,.18); color: var(--red); }
+.badge.p3 { background: var(--surface-2); color: var(--text-dim); font-weight: 500; }
+.task.urgent { box-shadow: inset -3px 0 0 var(--red); }
+.prio-pick { display: flex; gap: 8px; margin: 0 0 10px; align-items: center; }
+.prio-pick span { font-size: 14px; color: var(--text-faint); flex: none; }
+.prio-pick button { flex: 1; min-height: 40px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2);
+  font-size: 15px; font-weight: 600; color: var(--text-dim); }
+.prio-pick button.on.p1 { background: var(--red); border-color: var(--red); color: #fff; }
+.prio-pick button.on.p2 { background: var(--accent); border-color: var(--accent); color: #fff; }
+.prio-pick button.on.p3 { background: var(--text-faint); border-color: var(--text-faint); color: var(--bg); }
+.install { height: 42px; border-radius: 21px; border: 0; background: var(--accent); color: #fff; font-weight: 600; font-size: 15px; padding: 0 14px; }
 .badge.wait { background: rgba(96,165,250,.14); color: var(--blue); }
 .empty { text-align: center; color: var(--text-dim); padding: 46px 20px; }
 .empty b { display: block; font-size: 40px; margin-bottom: 8px; }
@@ -181,6 +192,7 @@ a.btn { display: grid; place-items: center; text-decoration: none; }
 <header class="top">
   <div class="top-row">
     <h1>משימות</h1>
+    <button class="install" id="installBtn" hidden onclick="installApp()">📲 התקן</button>
     <button class="icon-btn" id="syncBtn" onclick="syncNow(true)" aria-label="סנכרן עכשיו">↻</button>
     <button class="icon-btn" onclick="openSettings()" aria-label="הגדרות">⚙︎</button>
   </div>
@@ -340,7 +352,26 @@ function areasOf(rows) {
   rows.forEach(r => { const a = r[COL.area] || 'ללא אזור'; if (a !== ARCHIVE_AREA && !seen.includes(a)) seen.push(a); });
   return seen;
 }
-function rankOf(r) { const n = parseFloat(r[COL.rank]); return isNaN(n) ? 999 : n; }
+// The sheet's own rule, mirrored: the rank column is a formula over the priority dropdown
+// (דחוף 1, בינוני 2, נמוך 3, empty 4). Computing it here as well means a priority set in
+// the app reorders the list at once, not after the next round trip.
+const PRIOS = ['דחוף', 'בינוני', 'נמוך'];
+function rankOf(r) {
+  const i = PRIOS.indexOf(r[COL.prio]);
+  if (i >= 0) return i + 1;
+  const n = parseFloat(r[COL.rank]);
+  return isNaN(n) ? 4 : n;
+}
+function prioBadge(p) {
+  const i = PRIOS.indexOf(p);
+  return p ? '<span class="badge prio' + (i >= 0 ? ' p' + (i + 1) : '') + '">' + esc(p) + '</span>' : '';
+}
+function setPrio(id, p) {
+  const r = rowById(id);
+  if (!r) return;
+  edit(id, { [COL.prio]: r[COL.prio] === p ? '' : p });   // tapping the chosen one clears it
+  openTask(id);
+}
 
 // ---------- Render ----------
 function render() {
@@ -398,10 +429,10 @@ function taskHtml(r) {
   const meta = [];
   const d = closed ? null : dueOf(r[COL.title]);
   if (d) meta.push(dueChip(d));
-  if (r[COL.prio]) meta.push('<span class="badge prio">' + esc(r[COL.prio]) + '</span>');
+  if (r[COL.prio]) meta.push(prioBadge(r[COL.prio]));
   if (closed && r[COL.doneAt]) meta.push('<span class="badge">' + esc(r[COL.doneAt]) + '</span>');
   if (r._pending) meta.push('<span class="badge wait">ממתין לסנכרון</span>');
-  return '<div class="task' + (closed ? ' done' : '') + '" data-id="' + esc(id) + '" onclick="openTask(this.dataset.id)">' +
+  return '<div class="task' + (closed ? ' done' : '') + (!closed && r[COL.prio] === 'דחוף' ? ' urgent' : '') + '" data-id="' + esc(id) + '" onclick="openTask(this.dataset.id)">' +
     '<button class="check" aria-label="' + (closed ? 'החזר לפתוחות' : 'סמן כבוצע') + '" onclick="event.stopPropagation();toggleDone(this.parentNode.dataset.id)">✓</button>' +
     '<div class="t-body"><div class="t-title">' + esc((d && d.title) || r[COL.title] || '(בלי כותרת)') + '</div>' +
     (r[COL.details] ? '<div class="t-details">' + esc(r[COL.details]) + '</div>' : '') +
@@ -516,9 +547,11 @@ function openTask(id) {
   modal(
     '<div class="v-area">' + areaIcon(r[COL.area] || '') + ' ' + esc(r[COL.area] || 'ללא אזור') + '</div>' +
     '<h2 class="v-title">' + esc((d && d.title) || r[COL.title] || '(בלי כותרת)') + '</h2>' +
-    '<div class="t-meta">' + dueChip(d) + (r[COL.prio] ? '<span class="badge prio">' + esc(r[COL.prio]) + '</span>' : '') +
+    '<div class="t-meta">' + dueChip(d) +
       (closed && r[COL.doneAt] ? '<span class="badge">בוצע ' + esc(r[COL.doneAt]) + '</span>' : '') + '</div>' +
-    (r[COL.details] ? '<div class="v-details">' + linkify(r[COL.details]) + '</div>' : '<div style="height:14px"></div>') +
+    (closed ? '' : '<div class="prio-pick"><span>עדיפות</span>' + PRIOS.map((p, i) =>
+      '<button class="p' + (i + 1) + (r[COL.prio] === p ? ' on' : '') + '" onclick="setPrio(' + jid + ',' + esc(JSON.stringify(p)) + ')">' + p + '</button>').join('') + '</div>') +
+    (r[COL.details] ? '<div class="v-details">' + linkify(r[COL.details]) + '</div>' : '<div style="height:6px"></div>') +
     (contacts.length ? '<div class="v-contacts">' + contacts.join('') + '</div>' : '') +
     '<div class="row-btns"><button class="btn primary" onclick="closeModal();toggleDone(' + jid + ')">' + (closed ? '↩︎ החזר לפתוחות' : '✓ בוצע') + '</button></div>' +
     '<div class="row-btns"><button class="btn" onclick="editTask(' + jid + ')">✏️ עריכה</button>' +
@@ -539,8 +572,11 @@ function editTask(id) {
     '<label class="field"><span>אזור</span><select id="eArea">' +
       areas.map(a => '<option' + (a === (r[COL.area] || 'ללא אזור') ? ' selected' : '') + '>' + esc(a) + '</option>').join('') +
       '<option value="__new">+ אזור חדש…</option></select></label>' +
-    '<label class="field"><span>עדיפות</span><input id="ePrio" value="' + esc(r[COL.prio]) + '" list="prios"></label>' +
-    '<datalist id="prios">' + [...new Set(viewRows().map(x => x[COL.prio]).filter(Boolean))].map(p => '<option value="' + esc(p) + '">').join('') + '</datalist>' +
+    // The same three values as the sheet's dropdown: anything else would not rank.
+    '<label class="field"><span>עדיפות</span><select id="ePrio">' +
+      ['', ...PRIOS].concat(r[COL.prio] && !PRIOS.includes(r[COL.prio]) ? [r[COL.prio]] : [])
+        .map(p => '<option value="' + esc(p) + '"' + (p === (r[COL.prio] || '') ? ' selected' : '') + '>' + esc(p || 'ללא') + '</option>').join('') +
+      '</select></label>' +
     '<div class="row-btns"><button class="btn primary" onclick="saveTask(' + esc(JSON.stringify(id)) + ')">שמירה</button>' +
     '<button class="btn" onclick="openTask(' + esc(JSON.stringify(id)) + ')">ביטול</button></div>'
   );
@@ -600,6 +636,7 @@ function openSettings(msg) {
     (connected
       ? '<div class="note">מחובר. ' + (S.syncedAt ? 'סונכרן ' + ago(S.syncedAt) + '.' : '') + '</div>' +
         '<div class="row-btns"><button class="btn primary" onclick="shareLink()">🔗 קישור לחיבור מכשיר נוסף</button></div>' +
+        '<div class="row-btns"><button class="btn" onclick="installApp()">📲 להוסיף למסך הבית</button></div>' +
         '<div class="row-btns"><button class="btn" onclick="toggleTheme()">◐ ערכת צבעים</button>' +
         '<button class="btn danger" onclick="disconnect()">ניתוק</button></div>' +
         '<div class="row-btns"><button class="btn" onclick="closeModal()">סגירה</button></div>'
@@ -757,6 +794,23 @@ function toast(text, undo) {
   toastTimer = setTimeout(() => { box.innerHTML = ''; }, undo ? 5000 : 3500);
 }
 
+// ---------- Install ----------
+let INSTALL = null;
+async function installApp() {
+  if (!INSTALL) { installHelp(); return; }
+  INSTALL.prompt();
+  await INSTALL.userChoice.catch(() => {});
+  INSTALL = null;
+  document.getElementById('installBtn').hidden = true;
+}
+function installHelp() {
+  const ios = /iphone|ipad/i.test(navigator.userAgent);
+  modal('<h2>📲 להוסיף למסך הבית</h2><ol class="steps">' + (ios
+    ? '<li>לחץ על כפתור השיתוף <b>⬆︎</b> בתחתית ספארי.</li><li>בחר <b>הוסף למסך הבית</b>.</li>'
+    : '<li>בכרום, לחץ על <b>⋮</b> למעלה.</li><li>בחר <b>התקנת אפליקציה</b> או <b>הוספה למסך הבית</b>.</li>') +
+    '</ol><div class="row-btns"><button class="btn" onclick="closeModal()">סגירה</button></div>');
+}
+
 // ---------- Init ----------
 (function init() {
   try { const t = JSON.parse(localStorage.getItem('tasks.theme')); if (t === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
@@ -773,6 +827,13 @@ function toast(text, undo) {
   setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
   setInterval(renderStatus, 30000);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Android Chrome offers installing as an app; show our own button for it instead of
+  // making the owner find "Add to home screen" in the browser menu.
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); INSTALL = e;
+    document.getElementById('installBtn').hidden = false;
+  });
+  window.addEventListener('appinstalled', () => { INSTALL = null; document.getElementById('installBtn').hidden = true; });
 })();
 </script>
 </body>
