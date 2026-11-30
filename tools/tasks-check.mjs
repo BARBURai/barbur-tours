@@ -199,6 +199,7 @@ async function browserChecks() {
 
   // Instinct edits the details while the editor is open with the old text.
   await page.locator('.task', { hasText: 'להזמין תרופה לכלב' }).click();
+  await page.click('text=✏️ עריכה');
   rowOf(state, 'p-1')[col('פרטים')] = 'אינסטינקט: הוזמן';
   await page.fill('#eDetails', 'אני כתבתי משהו אחר');
   await page.fill('#eTitle', 'להזמין תרופה לכלב - דחוף');
@@ -252,6 +253,50 @@ async function browserChecks() {
   check('the sheet id is found in every shape a phone copies the link in',
     ids.slice(0, 5).every(x => x === '1HOQFf-VpboubsYM-Yvycm92lTSo20Ne_M-A7AdbDU2s') && ids[5] === '', JSON.stringify(ids));
   check('the copied script carries the sheet id taken from the pasted link', script.includes("const SHEET_ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd'"));
+
+  // Dates Instinct writes into titles. Pinned to a fixed "today" so the check never drifts.
+  const dues = await page.evaluate(() => {
+    const RealDate = Date;
+    const fixed = new RealDate(2026, 10, 30, 10, 0).getTime();   // Monday 30.11.2026
+    window.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [fixed])); } static now() { return fixed; } };
+    const out = [
+      'שני 30.11: לתזמן את מבצע הווטסאפ',
+      'חמישי 3.12 09:00: להתקשר למועצה',
+      'עד 15.12: חיוב הפרשי ארנונה',
+      'היום 30.11 בבוקר: להמשיך בקלוד',
+      'להכין תוכנית לפני הפגישה עם דרור, רביעי 2.12 בבוקר',
+      'לשתות כוס מים (30.11)',
+      'ראשון 29.11: משהו שנשכח',
+      'לשנות את משתנה מועד ההתחלה של 360',
+      'לענות לבן (HUNT) על ארבעה נושאים',
+      'GA4: לבדוק את הצעת בן'
+    ].map(t => { const d = dueOf(t); return d ? [d.label, d.cls, d.title] : null; });
+    window.Date = RealDate;
+    return out;
+  });
+  const want = [
+    ['היום', 'today', 'לתזמן את מבצע הווטסאפ'],
+    ['חמישי 3.12 · 09:00', '', 'להתקשר למועצה'],
+    ['עד 15.12', '', 'חיוב הפרשי ארנונה'],
+    ['היום בבוקר', 'today', 'להמשיך בקלוד'],
+    ['רביעי 2.12 בבוקר', 'soon', 'להכין תוכנית לפני הפגישה עם דרור'],
+    ['היום', 'today', 'לשתות כוס מים'],
+    ['באיחור · אתמול', 'late', 'משהו שנשכח'],
+    null, null, null
+  ];
+  check('dates in titles become chips, and titles without a date are left alone',
+    JSON.stringify(dues) === JSON.stringify(want), JSON.stringify(dues));
+
+  // The task opens to read, with one-tap call/WhatsApp for a customer.
+  await page.locator('.task', { hasText: 'דנה' }).first().click();
+  await page.waitForSelector('.v-title');
+  check('opening a customer task offers call and WhatsApp',
+    (await page.locator('.v-contacts a[href="tel:0541234567"]').count()) === 1 &&
+    (await page.locator('.v-contacts a[href="https://wa.me/972541234567"]').count()) === 1);
+  await shot('view');
+  await page.click('text=✏️ עריכה');
+  check('editing is one tap from the task screen', await page.isVisible('#eTitle'));
+  await page.evaluate(() => closeModal());
 
   await page.evaluate(() => toggleTheme());
   await shot('light');
