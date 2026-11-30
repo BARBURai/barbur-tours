@@ -76,10 +76,12 @@ button { cursor: pointer; }
 
 /* ---------- list ---------- */
 main { padding: 6px 16px 0; }
-.group-h { font-size: 14px; font-weight: 700; color: var(--text-faint); margin: 18px 4px 8px;
-  display: flex; justify-content: space-between; }
+.group-h { font-size: 15px; font-weight: 700; color: var(--text-dim); margin: 20px 4px 8px;
+  display: flex; align-items: center; gap: 8px; }
+.group-h .n { margin-inline-start: auto; font-size: 13px; font-weight: 600; color: var(--text-faint);
+  background: var(--surface-2); border-radius: 999px; padding: 1px 9px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.task { display: flex; align-items: flex-start; gap: 12px; padding: 13px 14px; border-bottom: 1px solid var(--border);
+.task { display: flex; align-items: flex-start; gap: 12px; padding: 11px 12px 11px 10px; border-bottom: 1px solid var(--border);
   transition: opacity .3s, background .2s; }
 .task:last-child { border-bottom: 0; }
 .task:active { background: var(--surface-2); }
@@ -90,10 +92,20 @@ main { padding: 6px 16px 0; }
 .task.done .t-title { text-decoration: line-through; color: var(--text-dim); }
 .task.leaving { opacity: .25; }
 .t-body { flex: 1; min-width: 0; }
-.t-title { font-weight: 600; font-size: 17px; word-wrap: break-word; }
-.t-details { font-size: 14.5px; color: var(--text-dim); margin-top: 3px;
+.t-title { font-weight: 600; font-size: 16.5px; line-height: 1.35; word-wrap: break-word;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.t-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+/* One faint line of context. The rest is Instinct's bookkeeping ("Ron said at 20:27…"),
+   which belongs on the task's own screen, not in the list where it buried everything. */
+.t-details { font-size: 14px; color: var(--text-faint); margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
+.t-meta:empty { display: none; }
+.quick { flex: none; align-self: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface-2); display: grid; place-items: center; font-size: 17px; text-decoration: none; }
+.due { font-size: 13px; font-weight: 600; border-radius: 6px; padding: 1px 8px; background: var(--surface-2); color: var(--text-dim); }
+.due.today { background: rgba(249,115,22,.18); color: var(--accent-2); }
+.due.late { background: rgba(239,68,68,.16); color: var(--red); }
+.due.soon { background: rgba(96,165,250,.14); color: var(--blue); }
 .badge { font-size: 12.5px; border-radius: 6px; padding: 1px 7px; background: var(--surface-2); color: var(--text-dim); }
 .badge.prio { background: rgba(249,115,22,.16); color: var(--accent-2); font-weight: 600; }
 .badge.wait { background: rgba(96,165,250,.14); color: var(--blue); }
@@ -110,9 +122,12 @@ main { padding: 6px 16px 0; }
 .add input { flex: 1; min-width: 0; height: 48px; border-radius: 24px; border: 1px solid var(--border);
   background: var(--surface); padding: 0 16px; font-size: 17px; outline: none; }
 .add input:focus { border-color: var(--accent); }
-.add .area-pick { flex: none; max-width: 34%; height: 48px; border-radius: 24px; border: 1px solid var(--border);
-  background: var(--surface-2); padding: 0 12px; font-size: 14px; color: var(--text-dim);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.add .area-pick { width: 100%; height: 48px; border-radius: 24px; border: 1px solid var(--border);
+  background: var(--surface-2); padding: 0 12px 0 24px; font-size: 14px; color: var(--text-dim); appearance: none; -webkit-appearance: none;
+  text-overflow: ellipsis; background-image: linear-gradient(transparent, transparent); }
+.add .area-wrap { position: relative; flex: none; width: 32%; max-width: 140px; }
+.add .area-wrap::after { content: '▾'; position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+  color: var(--text-faint); pointer-events: none; font-size: 13px; }
 .send { flex: none; width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 22px; }
 .send:disabled { opacity: .4; }
 
@@ -134,6 +149,15 @@ main { padding: 6px 16px 0; }
 a.btn { display: grid; place-items: center; text-decoration: none; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.danger { color: var(--red); }
+/* The task's own screen: read first, edit only on request. */
+.v-area { font-size: 14px; color: var(--text-faint); margin-bottom: 4px; }
+.v-title { font-size: 21px; font-weight: 700; line-height: 1.35; margin: 0 0 8px; }
+.v-details { font-size: 16px; line-height: 1.6; color: var(--text-dim); white-space: pre-wrap; word-wrap: break-word;
+  background: var(--bg); border-radius: var(--radius-sm); padding: 12px 14px; margin: 12px 0 14px; }
+.v-details a { color: var(--blue); text-decoration: none; }
+.v-contacts { display: flex; gap: 8px; margin-bottom: 8px; }
+.v-contacts a { flex: 1; min-height: 46px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border);
+  display: grid; place-items: center; text-decoration: none; color: var(--text); font-weight: 600; font-size: 15px; }
 .links { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 12px; }
 .links a { font-size: 14.5px; color: var(--blue); text-decoration: none; background: var(--surface-2);
   border-radius: 8px; padding: 5px 10px; }
@@ -167,7 +191,7 @@ a.btn { display: grid; place-items: center; text-decoration: none; }
 <main id="list"></main>
 
 <form class="add" id="addForm" onsubmit="return addTask(event)">
-  <button type="button" class="area-pick" id="areaPick" onclick="cycleArea()"></button>
+  <span class="area-wrap"><select class="area-pick" id="areaPick" aria-label="לאיזה אזור להוסיף" onchange="pickArea(this.value)"></select></span>
   <input id="addInput" placeholder="משימה חדשה…" autocomplete="off" enterkeyhint="send" oninput="addBtn.disabled=!this.value.trim()">
   <button class="send" id="addBtn" type="submit" disabled aria-label="הוסף">↑</button>
 </form>
@@ -231,18 +255,68 @@ function ago(iso) {
 }
 // Customer rows carry phone numbers and emails; one tap to call or write is most of
 // what "convenient" means on a phone. Shown isolated (.ltr) so RTL cannot flip digits.
-function contactsOf(text) {
-  const links = [];
+function linkify(text) {
+  const re = /([\w.+-]+@[\w-]+\.[\w.]+)|(\+?\d[\d-]{7,}\d)/g;
+  let out = '', last = 0, m;
   const s = String(text || '');
-  (s.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) || []).forEach(e => links.push({ href: 'mailto:' + e, label: '✉️ ' + e }));
-  (s.match(/\+?\d[\d-]{7,}\d/g) || []).forEach(p => {
-    const n = p.replace(/-/g, '');
-    links.push({ href: 'tel:' + n, label: '📞 ' + p });
-    // Israeli mobiles only: WhatsApp on a landline is a dead button.
-    if (/^05\d{8}$/.test(n)) links.push({ href: 'https://wa.me/972' + n.slice(1), label: '💬 וואטסאפ' });
-  });
-  return links;
+  while ((m = re.exec(s))) {
+    out += esc(s.slice(last, m.index));
+    out += m[1]
+      ? '<a class="ltr" href="mailto:' + esc(m[1]) + '">' + esc(m[1]) + '</a>'
+      : '<a class="ltr" href="tel:' + esc(m[2].replace(/-/g, '')) + '">' + esc(m[2]) + '</a>';
+    last = re.lastIndex;
+  }
+  return out + esc(s.slice(last));
 }
+function phoneOf(text) {
+  const m = String(text || '').match(/\+?\d[\d-]{7,}\d/);
+  return m ? m[0].replace(/-/g, '') : '';
+}
+
+// ---------- Dates in titles ----------
+// The sheet has no date column: Instinct writes the date into the title itself -
+// "שני 30.11: …", "חמישי 3.12 09:00: …", "עד 15.12: …", "…, רביעי 2.12 בבוקר",
+// "… (30.11)". Read it from there so the list can say what is today and what is late,
+// and show the title without repeating it. The sheet itself is never changed by this.
+const HEB_DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+const DAY_WORD = '(?:יום\\s+)?(?:' + HEB_DAYS.join('|') + '|היום|מחר)';
+const RE_HEAD = new RegExp('^\\s*(עד\\s+)?(?:' + DAY_WORD + '\\s+)?(\\d{1,2})\\.(\\d{1,2})(?:\\.\\d{2,4})?(?:\\s+(\\d{1,2}:\\d{2}))?(\\s+(?:בבוקר|בצהריים|בערב|בלילה))?\\s*:\\s+');
+const RE_TAIL = new RegExp('(?:,\\s*|\\s+\\(|\\s+)(עד\\s+)?(?:' + DAY_WORD + '\\s+)?(\\d{1,2})\\.(\\d{1,2})(?:\\s+(\\d{1,2}:\\d{2}))?(\\s+(?:בבוקר|בצהריים|בערב|בלילה))?\\)?\\s*$');
+function midnight(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+function dueOf(title) {
+  const t = String(title || '');
+  let m = t.match(RE_HEAD), rest;
+  if (m) rest = t.slice(m[0].length);
+  else if ((m = t.match(RE_TAIL))) rest = t.slice(0, m.index);
+  if (!m) return null;
+  const day = +m[2], month = +m[3];
+  if (!(day >= 1 && day <= 31 && month >= 1 && month <= 12)) return null;
+  const today = midnight(new Date());
+  let date = new Date(today.getFullYear(), month - 1, day);
+  // "3.1" written in December means next January, not eleven months ago.
+  if (date - today < -180 * 86400000) date = new Date(today.getFullYear() + 1, month - 1, day);
+  const diff = Math.round((date - today) / 86400000);
+  const by = !!m[1];
+  let label;
+  if (diff === 0) label = 'היום';
+  else if (diff === 1) label = 'מחר';
+  else if (diff === -1) label = 'אתמול';
+  else if (diff > 1 && diff < 7) label = HEB_DAYS[date.getDay()] + ' ' + day + '.' + month;
+  else label = day + '.' + month;
+  if (by && diff >= 0) label = 'עד ' + label;
+  if (m[4]) label += ' · ' + m[4];
+  if (m[5]) label += ' ' + m[5].trim();
+  if (diff < 0) label = 'באיחור · ' + label;
+  return { date, diff, label, cls: diff < 0 ? 'late' : diff === 0 ? 'today' : diff <= 2 ? 'soon' : '', title: rest.trim() || t };
+}
+function areaIcon(a) {
+  if (/לקוח/.test(a)) return '💬';
+  if (/עבוד/.test(a)) return '💼';
+  if (/אישי|בית/.test(a)) return '🏠';
+  if (/מחר|בהמשך|שבוע/.test(a)) return '📅';
+  return '•';
+}
+function dueChip(d) { return d ? '<span class="due ' + d.cls + '">' + esc(d.label) + '</span>' : ''; }
 
 // ---------- The view of the data ----------
 // What the screen shows = the sheet's rows with the not-yet-sent edits laid on top.
@@ -293,10 +367,13 @@ function render() {
   } else {
     const groups = S.filter === 'all' ? areas : [S.filter];
     groups.forEach(a => {
+      // Rank first (the sheet's own order of importance), then what is late or due today,
+      // then undated, then later dates. Ties keep the sheet's order.
+      const when = r => { const d = dueOf(r[COL.title]); return !d ? 0.5 : d.diff <= 0 ? d.diff - 1000 : d.diff; };
       const items = shown.filter(r => (r[COL.area] || 'ללא אזור') === a)
-        .sort((x, y) => rankOf(x) - rankOf(y));   // stable: ties keep the sheet's order
+        .sort((x, y) => rankOf(x) - rankOf(y) || when(x) - when(y));
       if (!items.length) return;
-      html += '<div class="group-h"><span>' + esc(a) + '</span><span>' + items.length + '</span></div>' +
+      html += '<div class="group-h"><span>' + areaIcon(a) + '</span><span>' + esc(a) + '</span><span class="n">' + items.length + '</span></div>' +
         '<div class="card">' + items.map(taskHtml).join('') + '</div>';
     });
   }
@@ -316,16 +393,21 @@ function chip(key, label, n) {
 function taskHtml(r) {
   const id = r[COL.id];
   const closed = isClosed(r);
+  // Customers who asked to be called back: one tap from the list, without opening anything.
+  const phone = phoneOf((r[COL.title] || '') + ' ' + (r[COL.details] || ''));
   const meta = [];
+  const d = closed ? null : dueOf(r[COL.title]);
+  if (d) meta.push(dueChip(d));
   if (r[COL.prio]) meta.push('<span class="badge prio">' + esc(r[COL.prio]) + '</span>');
   if (closed && r[COL.doneAt]) meta.push('<span class="badge">' + esc(r[COL.doneAt]) + '</span>');
   if (r._pending) meta.push('<span class="badge wait">ממתין לסנכרון</span>');
   return '<div class="task' + (closed ? ' done' : '') + '" data-id="' + esc(id) + '" onclick="openTask(this.dataset.id)">' +
     '<button class="check" aria-label="' + (closed ? 'החזר לפתוחות' : 'סמן כבוצע') + '" onclick="event.stopPropagation();toggleDone(this.parentNode.dataset.id)">✓</button>' +
-    '<div class="t-body"><div class="t-title">' + esc(r[COL.title] || '(בלי כותרת)') + '</div>' +
+    '<div class="t-body"><div class="t-title">' + esc((d && d.title) || r[COL.title] || '(בלי כותרת)') + '</div>' +
     (r[COL.details] ? '<div class="t-details">' + esc(r[COL.details]) + '</div>' : '') +
-    (meta.length ? '<div class="t-meta">' + meta.join('') + '</div>' : '') +
-    '</div></div>';
+    '<div class="t-meta">' + meta.join('') + '</div>' +
+    '</div>' + (phone && !closed ? '<a class="quick" href="tel:' + esc(phone) + '" aria-label="התקשר" onclick="event.stopPropagation()">📞</a>' : '') +
+    '</div>';
 }
 function renderStatus() {
   const el = document.getElementById('status');
@@ -339,13 +421,17 @@ function renderStatus() {
     el.classList.add('off');
     txt.textContent = S.lastError + (S.syncedAt ? ' · עודכן ' + ago(S.syncedAt) : '');
   } else {
-    txt.textContent = S.syncedAt ? 'מסונכרן עם הגיליון · ' + ago(S.syncedAt) : 'מתחבר…';
+    const now = new Date();
+    txt.textContent = 'יום ' + HEB_DAYS[now.getDay()] + ' ' + now.getDate() + '.' + (now.getMonth() + 1) +
+      (S.syncedAt ? ' · מסונכרן ' + ago(S.syncedAt) : ' · מתחבר…');
   }
   document.getElementById('syncBtn').classList.toggle('spin', S.syncing);
 }
 function renderAreaPick(areas) {
   if (!S.addArea || (!areas.includes(S.addArea) && areas.length)) S.addArea = areas[0] || 'היום, אישי';
-  document.getElementById('areaPick').textContent = S.addArea;
+  const list = areas.includes(S.addArea) ? areas : [S.addArea].concat(areas);
+  document.getElementById('areaPick').innerHTML =
+    list.map(a => '<option' + (a === S.addArea ? ' selected' : '') + '>' + esc(a) + '</option>').join('');
 }
 
 // ---------- Actions ----------
@@ -355,12 +441,9 @@ function setFilter(key) {
   if (key !== 'all') { S.addArea = key; lsSet(LS.area, key); }
   render();
 }
-function cycleArea() {
-  const areas = areasOf(viewRows());
-  if (!areas.length) return;
-  S.addArea = areas[(areas.indexOf(S.addArea) + 1) % areas.length];
-  lsSet(LS.area, S.addArea);
-  renderAreaPick(areas);
+function pickArea(a) {
+  S.addArea = a; lsSet(LS.area, a);
+  document.getElementById('addInput').focus();
 }
 function queue(op) {
   // Two edits to the same row before a sync collapse into one, keeping the FIRST base:
@@ -414,17 +497,43 @@ function addTask(e) {
   return false;
 }
 
-// ---------- Editor ----------
+// ---------- Task screen ----------
+// Tapping a task opens it to READ: the full details, and the things you actually do with
+// a task on a phone - mark it done, call, message. Editing is one tap further.
 function openTask(id) {
+  const r = rowById(id);
+  if (!r) return;
+  const closed = isClosed(r);
+  const d = closed ? null : dueOf(r[COL.title]);
+  const all = (r[COL.title] || '') + ' ' + (r[COL.details] || '');
+  const phone = phoneOf(all);
+  const email = (all.match(/[\w.+-]+@[\w-]+\.[\w.]+/) || [''])[0];
+  const contacts = [];
+  if (phone) contacts.push('<a href="tel:' + esc(phone) + '">📞 התקשר</a>');
+  if (/^05\d{8}$/.test(phone)) contacts.push('<a href="https://wa.me/972' + esc(phone.slice(1)) + '" target="_blank" rel="noopener">💬 וואטסאפ</a>');
+  if (email) contacts.push('<a href="mailto:' + esc(email) + '">✉️ מייל</a>');
+  const jid = esc(JSON.stringify(id));
+  modal(
+    '<div class="v-area">' + areaIcon(r[COL.area] || '') + ' ' + esc(r[COL.area] || 'ללא אזור') + '</div>' +
+    '<h2 class="v-title">' + esc((d && d.title) || r[COL.title] || '(בלי כותרת)') + '</h2>' +
+    '<div class="t-meta">' + dueChip(d) + (r[COL.prio] ? '<span class="badge prio">' + esc(r[COL.prio]) + '</span>' : '') +
+      (closed && r[COL.doneAt] ? '<span class="badge">בוצע ' + esc(r[COL.doneAt]) + '</span>' : '') + '</div>' +
+    (r[COL.details] ? '<div class="v-details">' + linkify(r[COL.details]) + '</div>' : '<div style="height:14px"></div>') +
+    (contacts.length ? '<div class="v-contacts">' + contacts.join('') + '</div>' : '') +
+    '<div class="row-btns"><button class="btn primary" onclick="closeModal();toggleDone(' + jid + ')">' + (closed ? '↩︎ החזר לפתוחות' : '✓ בוצע') + '</button></div>' +
+    '<div class="row-btns"><button class="btn" onclick="editTask(' + jid + ')">✏️ עריכה</button>' +
+    (S.sheetUrl ? '<a class="btn" href="' + esc(S.sheetUrl) + '" target="_blank" rel="noopener">פתח בגיליון</a>' : '') +
+    '<button class="btn" onclick="closeModal()">סגירה</button></div>'
+  );
+}
+function editTask(id) {
   const r = rowById(id);
   if (!r) return;
   const areas = areasOf(viewRows());
   const own = r[COL.area] || 'ללא אזור';
   if (!areas.includes(own)) areas.push(own);
-  const contacts = contactsOf((r[COL.title] || '') + ' ' + (r[COL.details] || ''));
   modal(
     '<h2>עריכת משימה</h2>' +
-    (contacts.length ? '<div class="links">' + contacts.map(c => '<a class="ltr" href="' + esc(c.href) + '" target="_blank" rel="noopener">' + esc(c.label) + '</a>').join('') + '</div>' : '') +
     '<label class="field"><span>משימה</span><textarea id="eTitle" style="min-height:64px">' + esc(r[COL.title]) + '</textarea></label>' +
     '<label class="field"><span>פרטים</span><textarea id="eDetails">' + esc(r[COL.details]) + '</textarea></label>' +
     '<label class="field"><span>אזור</span><select id="eArea">' +
@@ -433,9 +542,7 @@ function openTask(id) {
     '<label class="field"><span>עדיפות</span><input id="ePrio" value="' + esc(r[COL.prio]) + '" list="prios"></label>' +
     '<datalist id="prios">' + [...new Set(viewRows().map(x => x[COL.prio]).filter(Boolean))].map(p => '<option value="' + esc(p) + '">').join('') + '</datalist>' +
     '<div class="row-btns"><button class="btn primary" onclick="saveTask(' + esc(JSON.stringify(id)) + ')">שמירה</button>' +
-    '<button class="btn" onclick="closeModal()">ביטול</button></div>' +
-    '<div class="row-btns"><button class="btn" onclick="closeModal();toggleDone(' + esc(JSON.stringify(id)) + ')">' + (isClosed(r) ? '↩︎ החזר לפתוחות' : '✓ סמן כבוצע') + '</button>' +
-    (S.sheetUrl ? '<a class="btn" href="' + esc(S.sheetUrl) + '" target="_blank" rel="noopener">פתח בגיליון</a>' : '') + '</div>'
+    '<button class="btn" onclick="openTask(' + esc(JSON.stringify(id)) + ')">ביטול</button></div>'
   );
   document.getElementById('eArea').onchange = e => {
     if (e.target.value !== '__new') return;
@@ -496,7 +603,9 @@ function openSettings(msg) {
         '<div class="row-btns"><button class="btn" onclick="toggleTheme()">◐ ערכת צבעים</button>' +
         '<button class="btn danger" onclick="disconnect()">ניתוק</button></div>' +
         '<div class="row-btns"><button class="btn" onclick="closeModal()">סגירה</button></div>'
-      : '<ol class="steps">' +
+      : '<div class="note">כבר חיברת במכשיר אחר? אין צורך לחזור על זה. שם: ⚙︎ ← <b>קישור לחיבור מכשיר נוסף</b>, ' +
+        'ופותחים את הקישור כאן.</div>' +
+        '<ol class="steps">' +
         '<li>הדבק כאן את הקישור לגיליון <b>משימות של רון</b> (מהדפדפן, כשהגיליון פתוח):' +
         '<label class="field" style="margin:6px 0 0"><input id="sSheet" class="ltr" placeholder="https://docs.google.com/spreadsheets/d/…" value="' + esc(lsGet('tasks.sheetLink', '')) + '" inputmode="url" oninput="sheetOk.hidden=!sheetIdFrom(this.value)"></label>' +
         '<div id="sheetOk" style="color:var(--green);font-size:14.5px;margin-top:4px"' + (sheetIdFrom(lsGet('tasks.sheetLink', '')) ? '' : ' hidden') + '>✓ הגיליון זוהה</div></li>' +
